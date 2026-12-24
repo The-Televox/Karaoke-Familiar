@@ -14,10 +14,12 @@ import os
 import queue
 import re
 import socket
+import sys
 import threading
 import time
 import urllib.parse
 import uuid
+import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -30,11 +32,38 @@ try:
 except ImportError:
     yt_dlp = None
 
+# Garante tipos MIME corretos no Windows (onde o registro às vezes mapeia .js como text/plain)
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
+mimetypes.add_type("image/svg+xml", ".svg")
+mimetypes.add_type("application/json", ".json")
 
-BASE_DIR = Path(__file__).resolve().parent
-STATIC_DIR = BASE_DIR / "static"
-DATA_DIR = BASE_DIR / "data"
+IS_FROZEN = bool(getattr(sys, "frozen", False))
+if IS_FROZEN:
+    BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    APP_DIR = Path(sys.executable).resolve().parent
+else:
+    BUNDLE_DIR = Path(__file__).resolve().parent
+    APP_DIR = BUNDLE_DIR
+
+BASE_DIR = APP_DIR
+STATIC_DIR = BUNDLE_DIR / "static"
+DATA_DIR = APP_DIR / "data"
 STATE_FILE = DATA_DIR / "state.json"
+
+
+def resolve_writable_data_dir(preferred: Path = DATA_DIR) -> Path:
+    """Usa data/ ao lado do executável; faz fallback para a pasta do usuário se não for gravável."""
+    try:
+        preferred.mkdir(parents=True, exist_ok=True)
+        probe = preferred / ".write_probe"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+        return preferred
+    except OSError:
+        fallback = Path.home() / ".karaoke-familiar" / "data"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
 
 YOUTUBE_URL_RE = re.compile(
     r"(?:https?://)?(?:www\.|m\.|music\.)?"
@@ -181,8 +210,10 @@ def search_youtube_karaoke(query: str) -> list[dict[str, Any]]:
 class KaraokeStore:
     """Estado central em memória com persistência em JSON e broadcast SSE."""
 
-    def __init__(self, lan_url: str) -> None:
+    def __init__(self, lan_url: str, data_dir: Path | None = None) -> None:
         self.lan_url = lan_url
+        self.data_dir = resolve_writable_data_dir(data_dir or DATA_DIR)
+        self.state_file = self.data_dir / "state.json"
         self._lock = threading.RLock()
         self._subscribers: set[queue.Queue[str]] = set()
         self.users: dict[str, dict[str, Any]] = {}
@@ -192,11 +223,11 @@ class KaraokeStore:
         self._load()
 
     def _load(self) -> None:
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        if not STATE_FILE.exists():
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        if not self.state_file.exists():
             return
         try:
-            raw = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+            raw = json.loads(self.state_file.read_text(encoding="utf-8"))
             self.users = raw.get("users", {})
             self.current = raw.get("current")
             self.queue = raw.get("queue", [])
@@ -205,8 +236,8 @@ class KaraokeStore:
             pass
 
     def _save_locked(self) -> None:
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = STATE_FILE.with_suffix(".tmp")
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        tmp = self.state_file.with_suffix(".tmp")
         payload = {
             "users": self.users,
             "current": self.current,
@@ -214,7 +245,7 @@ class KaraokeStore:
             "history": self.history,
         }
         tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, STATE_FILE)
+        os.replace(tmp, self.state_file)
 
     def subscribe(self) -> queue.Queue[str]:
         q: queue.Queue[str] = queue.Queue(maxsize=32)
@@ -704,33 +735,96 @@ def make_handler(store: KaraokeStore, qr_svg_bytes: bytes):
     return KaraokeHandler
 
 
+def _bind_server(host: str, requested_port: int | None, handler_cls: type[BaseHTTPRequestHandler]) -> tuple[ThreadingHTTPServer, int]:
+    """Inicia o servidor na porta pedida; se a padrão (8000) estiver ocupada, tenta a próxima livre."""
+    ThreadingHTTPServer.allow_reuse_address = True
+    if requested_port is not None:
+        return ThreadingHTTPServer((host, requested_port), handler_cls), requested_port
+
+    last_exc: OSError | None = None
+    for port in range(8000, 8021):
+        try:
+            return ThreadingHTTPServer((host, port), handler_cls), port
+        except OSError as exc:
+            last_exc = exc
+    raise last_exc or OSError("Nenhuma porta disponível entre 8000 e 8020.")
+
+
+def _pause_if_frozen() -> None:
+    if IS_FROZEN and sys.stdin and sys.stdin.isatty():
+        try:
+            input("\nPressione Enter para fechar...")
+        except (EOFError, KeyboardInterrupt):
+            pass
+
+
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
     parser = argparse.ArgumentParser(description="Servidor LAN de Karaokê")
     parser.add_argument("--host", default="0.0.0.0", help="Endereço de bind (padrão: 0.0.0.0)")
-    parser.add_argument("--port", type=int, default=8000, help="Porta HTTP (padrão: 8000)")
+    parser.add_argument("--port", type=int, default=None, help="Porta HTTP (padrão: 8000)")
     parser.add_argument("--ip", default="", help="IP LAN manual para o QR Code (opcional)")
+    parser.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="Não abrir o navegador automaticamente ao iniciar",
+    )
     args = parser.parse_args()
 
     lan_ip = args.ip.strip() or detect_lan_ip()
-    lan_url = f"http://{lan_ip}:{args.port}"
+
+    # Placeholder criado depois de descobrir a porta real (caso 8000 esteja ocupada)
+    store = KaraokeStore(lan_url="")
+    qr_holder: dict[str, bytes] = {"svg": b""}
+
+    class DynamicHandler(make_handler(store, b"")):
+        def do_GET(self) -> None:
+            if urllib.parse.urlsplit(self.path).path == "/api/qr.svg":
+                self._send_bytes(qr_holder["svg"], "image/svg+xml; charset=utf-8")
+                return
+            super().do_GET()
+
+    try:
+        server, actual_port = _bind_server(args.host, args.port, DynamicHandler)
+    except OSError as exc:
+        print(f"Erro ao iniciar o servidor na porta {args.port or 8000}: {exc}")
+        _pause_if_frozen()
+        sys.exit(1)
+
+    lan_url = f"http://{lan_ip}:{actual_port}"
     mobile_url = f"{lan_url}/mobile"
-    qr_svg = generate_qr_svg(mobile_url).encode("utf-8")
-
-    store = KaraokeStore(lan_url=lan_url)
-    handler_cls = make_handler(store, qr_svg)
-
-    ThreadingHTTPServer.allow_reuse_address = True
-    server = ThreadingHTTPServer((args.host, args.port), handler_cls)
+    local_url = f"http://localhost:{actual_port}"
+    store.lan_url = lan_url
+    qr_holder["svg"] = generate_qr_svg(mobile_url).encode("utf-8")
 
     print("=" * 60)
     print("  KARAOKÊ DA FAMÍLIA - SERVIDOR LAN")
     print("=" * 60)
-    print(f"  Painel do Notebook : http://localhost:{args.port}")
+    print(f"  Painel do Notebook : {local_url}")
     print(f"  Acesso na Rede     : {lan_url}")
     print(f"  Celulares (QR Code): {mobile_url}")
+    print(f"  Dados da Sessão    : {store.state_file}")
     print(f"  Busca YouTube      : {'ATIVA (yt-dlp)' if yt_dlp else 'SOMENTE LINK (instale yt-dlp para busca)'}")
     print("=" * 60)
-    print("  Pressione Ctrl+C para encerrar.")
+    print("  Dica: Se o Firewall do Windows pedir permissão, clique em Permitir")
+    print("        para que os celulares na rede Wi-Fi consigam conectar.")
+    print("  Pressione Ctrl+C (ou feche esta janela) para encerrar.", flush=True)
+
+    if not args.no_browser:
+        def _open_panel() -> None:
+            try:
+                webbrowser.open(local_url)
+            except Exception:
+                pass
+
+        timer = threading.Timer(0.6, _open_panel)
+        timer.daemon = True
+        timer.start()
 
     try:
         server.serve_forever()
