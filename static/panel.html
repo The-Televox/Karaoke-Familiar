@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Karaokê da Família — Painel Principal</title>
+  <link rel="stylesheet" href="/static/panel.css" />
+</head>
+<body>
+  <div class="board">
+    <!-- COLUNA ESQUERDA: VÍDEO + (FILA + QR CODE) -->
+    <div class="left-col">
+      <!-- ÁREA CENTRAL: LETRA DA MÚSICA / PLAYER YOUTUBE -->
+      <section class="card stage-card">
+        <div class="stage-header">
+          <div class="now-playing-meta">
+            <span class="live-dot" id="live-dot"></span>
+            <div class="now-playing-text">
+              <div class="now-title" id="now-title">Aguardando próxima música...</div>
+              <div class="now-sub" id="now-sub">Escaneie o QR Code no celular para escolher uma música</div>
+            </div>
+          </div>
+          <div class="singer-pill" id="stage-singer" hidden>
+            <span>🎤</span>
+            <span id="stage-singer-name">—</span>
+          </div>
+        </div>
+
+        <div class="player-wrap">
+          <div id="yt-player"></div>
+
+          <!-- Estado vazio -->
+          <div class="stage-empty" id="stage-empty">
+            <div class="empty-mic">🎤</div>
+            <h1>Karaokê Pronto!</h1>
+            <p>Aponte a câmera do celular para o <strong>QR Code</strong> abaixo para enviar músicas e votar.</p>
+          </div>
+
+          <!-- Erro de embed do YouTube -->
+          <div class="stage-error" id="stage-error" hidden>
+            <div class="error-icon">⚠️</div>
+            <h2>Este vídeo bloqueou reprodução incorporada</h2>
+            <p id="stage-error-msg">Alguns canais do YouTube não permitem tocar fora do site oficial.</p>
+            <div class="error-actions">
+              <a id="open-yt-link" href="#" target="_blank" rel="noopener" class="btn btn-primary">Abrir no YouTube</a>
+              <button class="btn btn-ghost" id="btn-error-skip">Pular para Próxima ⏭</button>
+            </div>
+          </div>
+
+          <!-- Banner de nota final ao terminar a música -->
+          <div class="score-banner" id="score-banner" hidden>
+            <div class="score-banner-label">NOTA FINAL</div>
+            <div class="score-banner-value" id="score-banner-value">9.5</div>
+            <div class="score-banner-singer" id="score-banner-singer">🎤 Maria</div>
+          </div>
+        </div>
+
+        <!-- CONTROLES DO HOST (NOTEBOOK) -->
+        <div class="host-controls">
+          <div class="controls-left">
+            <button class="ctrl-btn ctrl-primary" id="btn-play-pause" title="Pausar / Retomar (Espaço)">
+              <span id="play-pause-icon">⏸</span>
+              <span id="play-pause-label">Pausar</span>
+            </button>
+            <button class="ctrl-btn" id="btn-restart" title="Voltar para o começo">
+              ⏮ <span>Início</span>
+            </button>
+            <button class="ctrl-btn" id="btn-skip" title="Pular para próxima música">
+              ⏭ <span>Pular</span>
+            </button>
+            <button class="ctrl-btn icon-only" id="btn-mute" title="Mudo / Som">🔊</button>
+          </div>
+
+          <div class="progress-area">
+            <span class="time-text" id="time-current">0:00</span>
+            <div class="progress-bar" id="progress-bar" title="Clique para avançar/voltar">
+              <div class="progress-fill" id="progress-fill"></div>
+            </div>
+            <span class="time-text" id="time-total">0:00</span>
+          </div>
+
+          <div class="controls-right">
+            <button class="ctrl-btn" id="btn-open-add" title="Adicionar música pelo notebook">
+              ➕ <span>Música</span>
+            </button>
+            <button class="ctrl-btn icon-only" id="btn-fullscreen" title="Tela cheia">⛶</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- LINHA INFERIOR: FILA + QR CODE -->
+      <div class="bottom-row">
+        <!-- FILA DE PRÓXIMAS MÚSICAS -->
+        <section class="card queue-card">
+          <div class="card-header">
+            <h2>PRÓXIMAS MÚSICAS</h2>
+            <span class="badge" id="queue-count">0 na fila</span>
+          </div>
+          <div class="queue-list" id="queue-list">
+            <div class="empty-small">Fila vazia — envie músicas pelo celular!</div>
+          </div>
+        </section>
+
+        <!-- QR CODE PARA ACESSO -->
+        <section class="card qr-card">
+          <div class="qr-box">
+            <img src="/api/qr.svg" alt="QR Code para acesso" id="qr-img" />
+          </div>
+          <div class="qr-label">QR CODE PARA ACESSO</div>
+          <div class="qr-url" id="qr-url">Carregando...</div>
+        </section>
+      </div>
+    </div>
+
+    <!-- COLUNA DIREITA: PONTUAÇÃO ATUAL + ANTERIORES -->
+    <div class="right-col">
+      <!-- MÉDIA ATUAL (0 A 10) -->
+      <section class="card score-card">
+        <div class="score-header">MÉDIA DA PONTUAÇÃO</div>
+        <div class="score-sub">0 até 10 (Atual)</div>
+
+        <div class="score-circle">
+          <div class="score-number" id="current-score">--</div>
+          <div class="score-max">/ 10</div>
+        </div>
+
+        <div class="score-meter">
+          <div class="score-meter-fill" id="score-meter-fill"></div>
+        </div>
+
+        <div class="score-meta">
+          <div class="vote-count" id="vote-count">Sem votos ainda</div>
+          <div class="score-singer" id="score-singer">Ninguém cantando</div>
+        </div>
+      </section>
+
+      <!-- MÉDIAS DE VOTO ANTERIORES -->
+      <section class="card history-card">
+        <div class="card-header history-header">
+          <div class="tabs">
+            <button class="tab-btn active" id="tab-history">Anteriores</button>
+            <button class="tab-btn" id="tab-ranking">Ranking</button>
+          </div>
+          <button class="clear-btn" id="btn-clear-history" title="Limpar histórico de notas">🗑</button>
+        </div>
+
+        <div class="history-list" id="history-list">
+          <div class="empty-small">Nenhuma música finalizada ainda.</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- MODAL PARA HOST ADICIONAR MÚSICA DIRETO NO NOTEBOOK -->
+  <div class="modal-backdrop" id="add-modal" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Adicionar Música (Notebook)</h3>
+        <button class="modal-close" id="btn-close-add">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="text" id="host-singer-input" class="input" placeholder="Quem vai cantar? (ex: João)" />
+        <div class="search-row">
+          <input type="text" id="host-search-input" class="input" placeholder="Nome da música ou link do YouTube..." />
+          <button class="btn btn-primary" id="btn-host-search">Buscar</button>
+        </div>
+        <div class="host-results" id="host-results"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script src="/static/panel.js"></script>
+</body>
+</html>

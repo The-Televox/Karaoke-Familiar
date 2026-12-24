@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Karaokê — Celular</title>
+  <link rel="stylesheet" href="/static/mobile.css" />
+</head>
+<body>
+  <!-- TELA DE CADASTRO ÚNICO POR IP -->
+  <main class="screen register-screen" id="register-screen" hidden>
+    <div class="reg-card">
+      <div class="reg-emoji">🎤</div>
+      <h1>Karaokê da Família</h1>
+      <p>Digite seu nome uma única vez para enviar músicas e votar!</p>
+      <form id="register-form">
+        <input
+          type="text"
+          id="name-input"
+          class="big-input"
+          placeholder="Seu nome (ex: Ana, Pedro...)"
+          maxlength="28"
+          autocomplete="name"
+          required
+        />
+        <button type="submit" class="primary-btn" id="btn-register">Entrar no Karaokê</button>
+      </form>
+      <div class="reg-error" id="reg-error" hidden></div>
+    </div>
+  </main>
+
+  <!-- APP PRINCIPAL MOBILE -->
+  <div class="app-shell" id="app-shell" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">🎤</span>
+        <div>
+          <div class="brand-title">Karaokê</div>
+          <div class="user-greeting">Olá, <strong id="user-name">—</strong></div>
+        </div>
+      </div>
+      <div class="now-mini" id="now-mini">Sem música</div>
+    </header>
+
+    <!-- DUAS OPÇÕES PRINCIPAIS: ENVIAR MÚSICA E VOTAR -->
+    <nav class="mode-switch">
+      <button class="mode-btn active" id="nav-send" data-view="send">
+        <span class="mode-icon">🎵</span>
+        <span>Enviar Música</span>
+      </button>
+      <button class="mode-btn" id="nav-vote" data-view="vote">
+        <span class="mode-icon">⭐</span>
+        <span>Votar</span>
+      </button>
+    </nav>
+
+    <!-- ABA 1: ENVIAR MÚSICA -->
+    <section class="view" id="view-send">
+      <div class="panel-card">
+        <h2>Buscar Karaokê no YouTube</h2>
+        <p class="hint">Digite o nome da música/artista ou cole um link do YouTube.</p>
+        <form class="search-form" id="search-form">
+          <input
+            type="search"
+            id="search-input"
+            class="big-input"
+            placeholder="Ex: Evidências, Legião Urbana ou link..."
+            autocomplete="off"
+          />
+          <button type="submit" class="primary-btn search-btn" id="btn-search">Buscar</button>
+        </form>
+
+        <div class="results-list" id="results-list"></div>
+      </div>
+
+      <div class="panel-card">
+        <div class="section-row">
+          <h3>Próximas na Fila</h3>
+          <span class="pill" id="mobile-queue-count">0</span>
+        </div>
+        <div class="mini-queue" id="mobile-queue">
+          <div class="muted-center">A fila está vazia. Seja o primeiro!</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 2: VOTAR -->
+    <section class="view" id="view-vote" hidden>
+      <div class="panel-card vote-card">
+        <div id="vote-empty" class="muted-center" hidden>
+          <div class="big-emoji">🎶</div>
+          <h3>Nenhuma música tocando agora</h3>
+          <p>Envie uma música na aba anterior para começar!</p>
+        </div>
+
+        <div id="vote-active" hidden>
+          <div class="vote-label">CANTANDO AGORA</div>
+          <div class="vote-singer" id="vote-singer">🎤 —</div>
+          <div class="vote-song" id="vote-song">—</div>
+
+          <div class="live-avg-box">
+            <span>Média atual:</span>
+            <strong id="vote-live-avg">--</strong>
+            <span class="vote-live-count" id="vote-live-count">(0 votos)</span>
+          </div>
+
+          <div class="score-prompt">Escolha uma nota de 0 a 10:</div>
+          <div class="score-grid" id="score-grid"></div>
+
+          <div class="my-vote-status" id="my-vote-status">Toque em um número para votar</div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="section-row">
+          <h3>Médias Anteriores</h3>
+        </div>
+        <div class="mini-history" id="mobile-history">
+          <div class="muted-center">Nenhuma nota finalizada ainda.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- TOAST DE FEEDBACK -->
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="/static/mobile.js"></script>
+</body>
+</html>
