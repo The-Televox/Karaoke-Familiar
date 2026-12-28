@@ -1,4 +1,4 @@
-# Karaokê Local (Rede Wi-Fi)
+# Karaokê Local (Rede LAN)
 
 Aplicativo de karaokê simples feito para rodar na mesma rede Wi-Fi de casa (100% LAN). O painel principal fica em um computador Windows ou Linux, e o pessoal usa o celular lendo o QR Code para enviar músicas do YouTube e votar.
 
